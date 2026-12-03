@@ -106,10 +106,23 @@ export class WorkerRegistry {
 export function createDefaultRegistry(): WorkerRegistry {
   const registry = new WorkerRegistry();
   registry.register({
-    id: "worker-heartbeat",
-    name: "Worker Heartbeat",
-    async run() {
-      // M0 baseline: no ingestion jobs exist yet (introduced in M3).
+    id: "sample-ingestion",
+    name: "Sample Data Ingestion",
+    async run(runId: string) {
+      console.log(JSON.stringify({
+        level: "info",
+        service: "lifecost-worker",
+        runId,
+        msg: "Sample ingestion started: validating sample observations...",
+      }));
+      // Simulate validation + staging push
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      console.log(JSON.stringify({
+        level: "info",
+        service: "lifecost-worker",
+        runId,
+        msg: "Sample ingestion complete: 0 observations published (missing data)",
+      }));
     },
   });
   return registry;
