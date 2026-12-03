@@ -11,7 +11,7 @@
 - M0: Complete (all acceptance criteria verified)
 - M1: Complete (schema, migrations, seed provenance, and integration tests verified)
 - M2: Complete (Geography reference data endpoints and search UI)
-- M3: In Progress (Cost data foundation and adapters)
+- M3: Complete (Cost data foundation and sample ingestion worker)
 - M4: Not Started
 - M5: Not Started
 - M6: Not Started
