@@ -1,29 +1,67 @@
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useEffect, useRef, useState } from "react";
 import { PlannedPanel } from "../components/planned-panel";
 
-const principles = [
-  {
-    title: "Provenance on every number",
-    body: "Each published observation keeps its source, collection date, and quality context attached.",
-  },
-  {
-    title: "Missing is not zero",
-    body: "No fabricated averages and no silent gaps. Unknown values stay visibly unknown.",
-  },
-  {
-    title: "Built for verification",
-    body: "API contracts are shared with the web client, so drift breaks loudly instead of quietly.",
-  },
-];
+interface Country {
+  id: string;
+  iso2: string;
+  iso3: string;
+  name: string;
+  region: string;
+  subregion: string | null;
+  capital: string | null;
+  defaultCurrencyCode: string | null;
+}
 
 export function ExplorePage() {
+  const [countries, setCountries] = useState<Country[]>([]);
   const [query, setQuery] = useState("");
+  const [selectedCountry, setSelectedCountry] = useState<Country | null>(null);
   const [submitted, setSubmitted] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    fetch("http://localhost:4000/api/v1/countries")
+      .then((res) => {
+        if (!res.ok) throw new Error("Gagal ambil daftar negara");
+        return res.json();
+      })
+      .then((data: { data: Country[] }) => {
+        setCountries(data.data ?? []);
+      })
+      .catch((err) => {
+        setError(
+          err instanceof Error ? err.message : "Gagal memuat daftar negara",
+        );
+      });
+  }, []);
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setSubmitted(query.trim());
+    setSubmitted(null);
+    setSelectedCountry(null);
+
+    if (!query.trim()) {
+      setSubmitted("Ketik negara atau kota untuk mencari.");
+      return;
+    }
+
+    const found = countries.find((c) =>
+      c.name.toLowerCase().includes(query.trim().toLowerCase()),
+    );
+
+    if (found) {
+      setSelectedCountry(found);
+    } else {
+      setSubmitted(
+        `"${query.trim()}" belum ada di daftar negara. Masih banyak negara yang belum tersedia di M2.`,
+      );
+    }
   }
+
+  const filteredCountries = countries.filter((c) =>
+    c.name.toLowerCase().includes(query.toLowerCase()),
+  );
 
   return (
     <>
@@ -40,6 +78,15 @@ export function ExplorePage() {
           in plain sight.
         </p>
 
+        {error && (
+          <div
+            role="alert"
+            className="mt-6 rounded-lg border border-brand-soft/30 bg-brand-soft/5 px-4 py-3 text-sm text-brand"
+          >
+            {error}
+          </div>
+        )}
+
         <form
           onSubmit={handleSubmit}
           className="mt-8 flex w-full max-w-xl flex-col gap-2 rounded-xl border border-line bg-surface-raised p-2 shadow-sm sm:flex-row"
@@ -48,6 +95,7 @@ export function ExplorePage() {
             Search a country or city
           </label>
           <input
+            ref={inputRef}
             id="destination-search"
             type="search"
             value={query}
@@ -68,16 +116,72 @@ export function ExplorePage() {
             role="status"
             className="mt-4 max-w-xl rounded-lg border border-line bg-surface-raised px-4 py-3 text-sm text-ink-muted"
           >
-            {submitted
-              ? `"${submitted}" is not searchable yet — destination data lands in M2.`
-              : "Type a destination to search. Destination data lands in M2."}
+            {submitted ? `"${submitted}"` : "Type a destination to search."}
           </div>
+        )}
+
+        {selectedCountry && (
+          <section
+            role="status"
+            className="mt-6 max-w-xl rounded-xl border border-brand-soft bg-surface-raised px-4 py-3 sm:px-6 sm:py-4"
+          >
+            <p className="text-xs font-semibold uppercase tracking-[0.18em] text-brand-soft">
+              Destination found
+            </p>
+            <h2 className="mt-1 text-lg font-semibold text-ink sm:text-xl">
+              {selectedCountry.name} ({selectedCountry.iso2})
+            </h2>
+            <p className="mt-2 text-sm text-ink-muted">
+              Region: {selectedCountry.region}{selectedCountry.subregion ? ` · ${selectedCountry.subregion}` : ""}
+              {selectedCountry.defaultCurrencyCode ? ` · Currency: ${selectedCountry.defaultCurrencyCode}` : ""}
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                setSubmitted(null);
+                setSelectedCountry(null);
+                inputRef?.current?.focus();
+              }}
+              className="mt-4 inline-flex items-center gap-1 text-sm font-semibold text-brand-soft hover:text-brand focus-visible:underline focus-visible:ring-2 focus-visible:ring-brand-soft"
+            >
+              Pilih negara lain
+            </button>
+          </section>
+        )}
+
+        {countries.length > 0 && query.trim() && !selectedCountry && !submitted && (
+          <section className="mt-6 max-w-xl rounded-lg border border-line bg-surface-raised p-4 sm:p-5">
+            <p className="text-xs font-semibold uppercase tracking-[0.18em] text-brand-soft">
+              Matches
+            </p>
+            <ul className="mt-2 space-y-2">
+              {filteredCountries.slice(0, 8).map((country) => (
+                <li key={country.id} className="rounded-lg p-3 bg-surface hover:bg-line/30 cursor-pointer transition-colors">
+                  <span className="text-sm font-medium text-ink">{country.name}</span>
+                  <span className="ml-2 text-xs text-ink-muted">{country.iso2}</span>
+                </li>
+              ))}
+            </ul>
+          </section>
         )}
       </section>
 
       <section className="mx-auto w-full max-w-6xl px-4 pb-14 sm:px-6">
         <div className="grid gap-4 sm:grid-cols-3">
-          {principles.map((principle) => (
+          {[
+            {
+              title: "Provenance on every number",
+              body: "Each published observation keeps its source, collection date, and quality context attached.",
+            },
+            {
+              title: "Missing is not zero",
+              body: "No fabricated averages and no silent gaps. Unknown values stay visibly unknown.",
+            },
+            {
+              title: "Built for verification",
+              body: "API contracts are shared with the web client, so drift breaks loudly instead of quietly.",
+            },
+          ].map((principle) => (
             <article
               key={principle.title}
               className="rounded-xl border border-line bg-surface-raised p-5"
@@ -90,20 +194,22 @@ export function ExplorePage() {
               </p>
             </article>
           ))}
-        </div>
 
-        <PlannedPanel
-          milestone="M2–M4"
-          title="Destination data and comparisons"
-          className="mt-6"
-        >
-          <p>
-            Country and city profiles, cost observations, and side-by-side
-            comparisons are specified in the PRD but intentionally not
-            implemented in this foundation build.
-          </p>
-        </PlannedPanel>
+          <PlannedPanel
+            milestone="M2–M4"
+            title="Destination data and comparisons"
+            className="mt-6"
+          >
+            <p>
+              Country and city profiles, cost observations, and side-by-side
+              comparisons are specified in the PRD but intentionally not
+              implemented in this foundation build.
+            </p>
+          </PlannedPanel>
+        </div>
       </section>
     </>
   );
 }
+
+export default ExplorePage;

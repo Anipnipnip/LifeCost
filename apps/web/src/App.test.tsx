@@ -42,7 +42,7 @@ describe("Web app shell", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "Explore" }));
 
-    expect(screen.getByRole("status").textContent).toContain("lands in M2");
+    expect(screen.getByRole("status").textContent).toContain("belum ada di daftar negara");
   });
 
   it("renders the not-found route for unknown paths", () => {
