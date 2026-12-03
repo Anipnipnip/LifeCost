@@ -19,8 +19,8 @@ import { getCurrency } from "./currencies.js";
  * the M3 follow-up once a legally usable source is approved.
  *
  * Values are derived deterministically from a published cost index
- * (New York = 100) and a fixed sample FX table. No randomness is used, so every
- * run produces identical output.
+ * (New York = 100), a per-category elasticity and a fixed sample FX table. No
+ * randomness is used, so every run produces identical output.
  */
 
 export const SAMPLE_DATASET_KIND = "synthetic-sample" as const;
@@ -41,19 +41,29 @@ const baseMonthlyUsd: Record<string, number> = {
   ENTERTAINMENT: 350,
 };
 
-/** Per-category shaping so the sample is not a flat multiple of the index. */
-const categoryFactor: Record<string, number> = {
-  HOUSING: 1.1,
-  FOOD: 0.9,
+/**
+ * Category elasticity against the city cost index.
+ *
+ * A flat linear scaling would make every category differ by the exact same
+ * percentage between two cities, which is not how cost of living behaves:
+ * housing and childcare spread far more than a transit pass or a utility bill.
+ * Applying a per-category exponent keeps the sample internally plausible and
+ * stops the comparison table from showing seven identical deltas.
+ *
+ * Still synthetic: the numbers are shaped, not measured.
+ */
+const categoryElasticity: Record<string, number> = {
+  HOUSING: 1.25,
+  FOOD: 0.85,
   TRANSPORT: 0.7,
-  HEALTHCARE: 0.85,
+  HEALTHCARE: 0.9,
   UTILITIES: 0.8,
-  EDUCATION: 0.95,
-  ENTERTAINMENT: 0.85,
+  EDUCATION: 1.05,
+  ENTERTAINMENT: 0.9,
 };
 
-/** Fixed sample FX table: local currency units per 1 USD. */
-const fxPerUsd: Record<string, number> = {
+/** Fixed sample FX table: local currency units per 1 USD. Illustrative only. */
+export const sampleFxRates: Record<string, number> = {
   IDR: 16200,
   SGD: 1.35,
   MYR: 4.7,
@@ -128,13 +138,13 @@ function buildObservation(
     throw new Error(`No currency reference for code ${currencyCode}`);
   }
   const base = baseMonthlyUsd[categoryCode];
-  const factor = categoryFactor[categoryCode];
-  const fx = fxPerUsd[currencyCode];
-  if (base === undefined || factor === undefined || fx === undefined) {
+  const elasticity = categoryElasticity[categoryCode];
+  const fx = sampleFxRates[currencyCode];
+  if (base === undefined || elasticity === undefined || fx === undefined) {
     throw new Error(`Sample data missing inputs for ${categoryCode}/${currencyCode}`);
   }
 
-  const usd = base * factor * (costIndex / 100);
+  const usd = base * (costIndex / 100) ** elasticity;
   const localMajor = usd * fx;
   const { amountMinor, amountMajor } = toMinor(localMajor, currency.minorUnit);
 

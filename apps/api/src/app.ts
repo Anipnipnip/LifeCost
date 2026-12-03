@@ -8,6 +8,7 @@ import { AuthService, parseCookies, sessionCookieName } from "./auth.js";
 import { calculate } from "./calculator.js";
 import type { ApiConfig } from "./config.js";
 import { createSampleRepository, SAMPLE_PROVENANCE } from "./repository.js";
+import { sampleFxRates } from "./data/sample.js";
 
 export const SERVICE_NAME = "lifecost-api";
 export const SERVICE_VERSION = "0.2.0";
@@ -257,6 +258,23 @@ export async function buildApp(config: ApiConfig): Promise<FastifyInstance> {
         collectedAt: SAMPLE_PROVENANCE.collectedAt,
         note: SAMPLE_PROVENANCE.note,
         isSample: SAMPLE_PROVENANCE.isSample,
+      },
+      meta: { requestId: String(request.id) },
+    });
+  });
+
+  /**
+   * Illustrative FX table used for the supplementary IDR column.
+   * These are sample conversion rates, not market quotes.
+   */
+  app.get("/api/v1/meta/fx", async (request, reply) => {
+    return reply.send({
+      data: {
+        base: "USD",
+        rates: sampleFxRates,
+        datasetKind: SAMPLE_PROVENANCE.datasetKind,
+        quality: SAMPLE_PROVENANCE.quality,
+        note: "Illustrative sample conversion rates (local currency units per 1 USD). Not market quotes.",
       },
       meta: { requestId: String(request.id) },
     });

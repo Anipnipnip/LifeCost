@@ -38,11 +38,10 @@ describe("Web app shell", () => {
     renderApp("/");
 
     fireEvent.change(screen.getByLabelText("Search a country or city"), {
-      target: { value: "Tokyo" },
+      target: { value: "UnknownCityXYZ" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Explore" }));
 
-    expect(screen.getByRole("status").textContent).toContain("belum ada di daftar negara");
+    expect(screen.getByRole("status").textContent).toContain("belum ada di daftar destinasi");
   });
 
   it("renders the not-found route for unknown paths", () => {

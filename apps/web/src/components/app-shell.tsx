@@ -7,6 +7,7 @@ const navigation = [
   { to: "/compare", label: "Compare", end: false },
   { to: "/calculator", label: "Calculator", end: false },
   { to: "/methodology", label: "Data & methodology", end: false },
+  { to: "/account", label: "Account", end: false },
 ];
 
 export function AppShell() {
@@ -27,7 +28,7 @@ export function AppShell() {
                 LifeCost
               </span>
               <span className="rounded-full border border-line px-2 py-0.5 text-[11px] font-medium text-ink-muted">
-                v1.1 · M0
+                v1.1 · preview
               </span>
             </NavLink>
           </div>
@@ -67,8 +68,8 @@ export function AppShell() {
         <div className="mx-auto flex w-full max-w-6xl flex-col gap-2 px-4 py-8 text-xs text-ink-muted sm:flex-row sm:items-center sm:justify-between sm:px-6">
           <p>LifeCost — Know the cost before you move.</p>
           <p>
-            Foundation build (M0). No cost data is published yet, and nothing
-            here is financial advice.
+            Figures come from a clearly labelled illustrative sample dataset —
+            not market quotes. Nothing here is financial advice.
           </p>
         </div>
       </footer>

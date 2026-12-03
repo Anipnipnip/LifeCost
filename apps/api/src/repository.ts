@@ -13,6 +13,7 @@ import {
 import {
   getSampleObservationsForCity,
   sampleObservations,
+  sampleFxRates,
   type SampleObservation,
 } from "./data/sample.js";
 import { getCurrency } from "./data/currencies.js";
@@ -68,6 +69,8 @@ export interface ComparisonRow {
   ratio: number | null;
   /** Percent difference of target vs base; positive means target is dearer. */
   percentDifference: number | null;
+  /** How this row was made comparable — see `usdCents` below. */
+  comparisonBasis: "same-currency" | "usd-normalized";
   /** True when either side lacks an observation. */
   missing: boolean;
 }
@@ -79,8 +82,13 @@ export interface ComparisonResult {
   totals: {
     baseMonthlyMinor: number | null;
     targetMonthlyMinor: number | null;
+    /** USD-normalised basket sizes; populated only when currencies differ. */
+    baseUsdMonthlyMinor: number | null;
+    targetUsdMonthlyMinor: number | null;
     /** Relative difference of the sum of comparable categories only. */
     percentDifference: number | null;
+    /** Which basis produced the numbers above — never a silent guess. */
+    comparisonBasis: "same-currency" | "usd-normalized";
     comparableCategories: number;
     missingCategories: number;
   };
@@ -104,6 +112,19 @@ export const SAMPLE_PROVENANCE: Provenance = {
   note: "Illustrative sample values for product demonstration. Not real market data, not a quote, and not financial advice.",
   isSample: true,
 };
+
+/**
+ * Convert an observation in local minor units to USD cents using the
+ * illustrative FX table. Returns null when the currency or rate is unknown so
+ * callers report "not comparable" instead of a fabricated ratio.
+ */
+function usdCents(amountMinor: number, currencyCode: string): number | null {
+  const currency = getCurrency(currencyCode);
+  const fx = sampleFxRates[currencyCode];
+  if (!currency || fx === undefined || fx <= 0) return null;
+  const majorAmount = amountMinor / 10 ** currency.minorUnit;
+  return Math.round((majorAmount / fx) * 100);
+}
 
 export interface LifeCostRepository {
   listCountries(query?: string): CountrySummary[];
@@ -267,6 +288,12 @@ export function createSampleRepository(): LifeCostRepository {
       const baseBy = new Map(baseObs.map((o) => [o.categoryCode, o]));
       const targetBy = new Map(targetObs.map((o) => [o.categoryCode, o]));
 
+      // Comparison basis: same currency -> raw minor units. Different currency ->
+      // both sides are converted through the illustrative FX table to USD cents so
+      // the ratio means something. When a rate is missing the ratio stays null
+      // rather than being invented.
+      const sameCurrency = baseRecord.currencyCode === targetRecord.currencyCode;
+
       const rows: ComparisonRow[] = costCategories
         .slice()
         .sort((a, b) => a.sortOrder - b.sortOrder)
@@ -280,9 +307,19 @@ export function createSampleRepository(): LifeCostRepository {
           const base = baseBy.get(category.code) ?? null;
           const target = targetBy.get(category.code) ?? null;
           const bothPresent = Boolean(base && target);
+          const baseCents = base
+            ? usdCents(base.amountMinor, base.currencyCode)
+            : null;
+          const targetCents = target
+            ? usdCents(target.amountMinor, target.currencyCode)
+            : null;
           const ratio =
             bothPresent && base!.amountMinor > 0
-              ? target!.amountMinor / base!.amountMinor
+              ? sameCurrency
+                ? target!.amountMinor / base!.amountMinor
+                : baseCents !== null && targetCents !== null && baseCents > 0
+                  ? targetCents / baseCents
+                  : null
               : null;
           return {
             categoryCode: category.code,
@@ -301,6 +338,7 @@ export function createSampleRepository(): LifeCostRepository {
             },
             ratio,
             percentDifference: ratio === null ? null : (ratio - 1) * 100,
+            comparisonBasis: sameCurrency ? "same-currency" : "usd-normalized",
             missing: !bothPresent,
           };
         });
@@ -314,12 +352,38 @@ export function createSampleRepository(): LifeCostRepository {
         (total, r) => total + (r.target.amountMinor ?? 0),
         0,
       );
-      // Cross-currency totals are not comparable without an explicit FX rate, so
-      // the sum is only reported when both cities use the same currency.
-      const sameCurrency = baseRecord.currencyCode === targetRecord.currencyCode;
-      const percentDifference =
-        sameCurrency && baseComparable > 0
+      // Same-currency totals are summed directly. Cross-currency totals are summed
+      // in USD cents through the illustrative FX table so the two baskets can be
+      // compared honestly; the local-currency fields stay null so nobody mistakes
+      // them for a real sum.
+      const baseUsdComparable = sameCurrency
+        ? null
+        : comparable.reduce<number | null>(
+            (total, r) => {
+              if (total === null || r.base.amountMinor === null) return null;
+              const cents = usdCents(r.base.amountMinor, r.base.currencyCode);
+              return cents === null ? null : total + cents;
+            },
+            0,
+          );
+      const targetUsdComparable = sameCurrency
+        ? null
+        : comparable.reduce<number | null>(
+            (total, r) => {
+              if (total === null || r.target.amountMinor === null) return null;
+              const cents = usdCents(r.target.amountMinor, r.target.currencyCode);
+              return cents === null ? null : total + cents;
+            },
+            0,
+          );
+      const percentDifference = sameCurrency
+        ? baseComparable > 0
           ? ((targetComparable - baseComparable) / baseComparable) * 100
+          : null
+        : baseUsdComparable !== null &&
+            targetUsdComparable !== null &&
+            baseUsdComparable > 0
+          ? ((targetUsdComparable - baseUsdComparable) / baseUsdComparable) * 100
           : null;
 
       return {
@@ -329,7 +393,10 @@ export function createSampleRepository(): LifeCostRepository {
         totals: {
           baseMonthlyMinor: sameCurrency ? baseComparable : null,
           targetMonthlyMinor: sameCurrency ? targetComparable : null,
+          baseUsdMonthlyMinor: baseUsdComparable,
+          targetUsdMonthlyMinor: targetUsdComparable,
           percentDifference,
+          comparisonBasis: sameCurrency ? "same-currency" : "usd-normalized",
           comparableCategories: comparable.length,
           missingCategories: rows.length - comparable.length,
         },
