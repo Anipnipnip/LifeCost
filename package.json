@@ -1,0 +1,26 @@
+{
+  "name": "lifecost",
+  "private": true,
+  "version": "0.1.0",
+  "packageManager": "pnpm@10.0.0",
+  "scripts": {
+    "build:packages": "pnpm --filter @lifecost/contracts build && pnpm --filter @lifecost/db build",
+    "dev": "pnpm run build:packages && pnpm --parallel --filter './apps/*' dev",
+    "build": "pnpm run build:packages && pnpm -r build",
+    "typecheck": "pnpm run build:packages && pnpm -r typecheck",
+    "lint": "biome check .",
+    "format": "biome check --write .",
+    "test": "pnpm run build:packages && pnpm -r test",
+    "db:generate": "drizzle-kit generate",
+    "db:migrate": "drizzle-kit migrate",
+    "db:studio": "drizzle-kit studio",
+    "ingest": "pnpm --filter lifecost-worker ingest",
+    "ingest:all": "pnpm --filter lifecost-worker ingest all"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.0.0",
+    "drizzle-kit": "^0.31.0",
+    "tsx": "^4.19.2",
+    "typescript": "^5.8.0"
+  }
+}

@@ -1,0 +1,32 @@
+{
+  "name": "lifecost-api",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "./dist/index.js",
+  "scripts": {
+    "dev": "tsx watch src/index.ts",
+    "start": "node dist/index.js",
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@fastify/cors": "^11.0.0",
+    "@lifecost/contracts": "workspace:*",
+    "@lifecost/db": "workspace:^",
+    "drizzle-orm": "^0.45.4",
+    "fastify": "^5.2.1",
+    "pg": "^8.23.1",
+    "zod": "^3.24.2"
+  },
+  "devDependencies": {
+    "@lifecost/config": "workspace:*",
+    "@types/node": "^22.13.0",
+    "@types/pg": "^8.23.1",
+    "drizzle-kit": "^0.31.11",
+    "tsx": "^4.19.2",
+    "typescript": "^5.8.0",
+    "vitest": "^3.0.9"
+  }
+}
