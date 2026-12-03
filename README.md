@@ -1,45 +1,48 @@
-# LifeCost — Agent Documentation
+# LifeCost
 
-**Product:** LifeCost  
-**Tagline:** Know the cost before you move.  
-**Document version:** 1.1  
-**Status:** Baseline specification for implementation
+**Know the cost before you move.**
 
-LifeCost is a global cost-of-living intelligence platform. This repository documentation is the source of truth for product scope, architecture, data handling, design, and engineering workflow.
+LifeCost is a cost-of-living explorer for cities worldwide. Browse monthly living costs, compare two destinations side by side, and simulate how far your income goes before you relocate.
 
-## Start here
+---
 
-1. Read `AGENTS.md`.
-2. Read `docs/prd.md`.
-3. Read `docs/development-plan.md`.
-4. Read the relevant technical documents before implementing a module.
-5. Start with **M0 Foundation only**. Do not jump to later milestones without approval.
+## Features
 
-## Document map
+- **Explore** — Landmark gallery and region directory for 32 cities across 29 countries
+- **Compare** — Put two cities side by side, category by category
+- **Calculator** — Enter your salary and household size to see estimated remaining budget
+- **City detail** — Full breakdown per category with photo slideshow, IDR-primary pricing
+- **Accounts** — Register, verify email, save simulations, update salary
 
-| Document                   | Purpose                                                    |
-| -------------------------- | ---------------------------------------------------------- |
-| `AGENTS.md`                | Instructions and guardrails for coding agents              |
-| `docs/prd.md`              | Product requirements, users, scope, acceptance criteria    |
-| `docs/architecture.md`     | System architecture and module boundaries                  |
-| `docs/database-schema.md`  | Data model and persistence principles                      |
-| `docs/api-contract.md`     | REST API conventions and planned endpoints                 |
-| `docs/data-strategy.md`    | Data sources, licensing, ingestion, quality and provenance |
-| `docs/design-system.md`    | Visual language, components and UX principles              |
-| `docs/user-flows.md`       | Main user journeys                                         |
-| `docs/development-plan.md` | Milestones, task boundaries and definition of done         |
-| `docs/testing-strategy.md` | Testing levels and quality gates                           |
-| `docs/security-privacy.md` | Security and privacy baseline                              |
-| `docs/decisions/`          | Accepted architectural decisions                           |
+## Stack
 
-## Important status note
+| Layer | Tech |
+|---|---|
+| Frontend | React 19, Vite, TypeScript, Tailwind CSS, TanStack Query |
+| Backend | Node.js, Fastify, TypeScript, Zod |
+| Database | PostgreSQL, Drizzle ORM |
+| Monorepo | pnpm workspaces |
+| Tests | Vitest, Playwright |
 
-This is a specification package, not a finished application. It does not contain verified production datasets, final migrations, API integrations, production credentials, or a deployed service. Agents must not claim those exist unless they are actually implemented and verified.
+## Getting started
 
-## Product north star
+```bash
+# Install dependencies
+pnpm install
 
-Help people answer:
+# Start API (port 4000)
+cd apps/api && pnpm dev
 
-> “If I move to this city and earn this income, what might my life cost, and how much could I realistically save?”
+# Start web dev server (port 5173)
+cd apps/web && pnpm dev
+```
 
-LifeCost must communicate uncertainty honestly. A polished interface must never make weak or missing data look authoritative.
+Copy `.env.example` to `.env` and fill in the required values before starting.
+
+## Data
+
+Figures are **editorial estimates** calibrated against public references (government statistics, news reporting, cost-of-living summaries). They are not observed market prices. Exchange rates use an ECB snapshot dated 2026-12-03.
+
+---
+
+> Built with React · Fastify · PostgreSQL · pnpm workspaces
