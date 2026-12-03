@@ -109,20 +109,24 @@ export function createDefaultRegistry(): WorkerRegistry {
     id: "sample-ingestion",
     name: "Sample Data Ingestion",
     async run(runId: string) {
-      console.log(JSON.stringify({
-        level: "info",
-        service: "lifecost-worker",
-        runId,
-        msg: "Sample ingestion started: validating sample observations...",
-      }));
+      console.log(
+        JSON.stringify({
+          level: "info",
+          service: "lifecost-worker",
+          runId,
+          msg: "Sample ingestion started: validating sample observations...",
+        }),
+      );
       // Simulate validation + staging push
       await new Promise((resolve) => setTimeout(resolve, 500));
-      console.log(JSON.stringify({
-        level: "info",
-        service: "lifecost-worker",
-        runId,
-        msg: "Sample ingestion complete: 0 observations published (missing data)",
-      }));
+      console.log(
+        JSON.stringify({
+          level: "info",
+          service: "lifecost-worker",
+          runId,
+          msg: "Sample ingestion complete: 0 observations published (missing data)",
+        }),
+      );
     },
   });
   return registry;

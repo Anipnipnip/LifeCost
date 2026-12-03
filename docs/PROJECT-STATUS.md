@@ -9,8 +9,16 @@ Last updated: 2026-12-03 (session handoff)
 - `pnpm typecheck` — passes (contracts, db, api, web, worker).
 - `pnpm test` — passes, 21 tests (contracts 3, db 5, api 5, worker 3, web 5).
 - API runs on `http://localhost:4000`; web dev server on `http://localhost:5173`.
-- Data served by the API is the committed **synthetic illustrative sample** dataset
-  (`datasetKind: "synthetic-sample"`, `quality: "illustrative"`), never presented as market data.
+- Data served by the API is a committed set of **editorial estimates** (`apps/api/src/data/sample.ts`,
+  `datasetKind: "editorial-estimate"`, `quality: "estimate"`, v2, dated 2026-12-03). Each city has explicit
+  per-category monthly amounts for one adult, calibrated against public references (BPS via news, DOSM via
+  RinggitPlus, Kompas, Expatica, cost-of-living summaries used only as cross-checks) and converted with a dated
+  FX snapshot (ECB via Frankfurter; open.er-api.com for VND/NGN/KES/EGP). Amounts are rounded to 3 significant
+  figures. Cities without a listed reference are estimated from general knowledge. The list of references is on
+  the Data page (`apps/web/src/lib/cost-references.ts`, keep in sync with `COST_REFERENCES`). Never presented
+  as observed market prices; no third-party dataset was copied.
+- Calculator income defaults to the salary given at registration (converted into the city's currency with the
+  FX snapshot, exact when the currency matches), otherwise 0.
 
 ## Milestone Progress
 
@@ -35,16 +43,16 @@ Last updated: 2026-12-03 (session handoff)
 
 ## Verified State (evidence)
 
-| Check | Command | Result |
-| --- | --- | --- |
-| Typecheck | `pnpm run typecheck` | exit 0, all 5 projects |
-| Tests | `pnpm test` | exit 0, 21 passing |
-| API health | `curl localhost:4000/api/v1/health` | 200 |
-| Cities | `curl localhost:4000/api/v1/cities` | 200 |
-| Compare | `curl 'localhost:4000/api/v1/compare?base=jakarta&target=berlin'` | 200, real rows |
-| Calculate | `POST /api/v1/calculate` | 200, `rules-1.0.0`, assumptions returned |
-| Register | `POST /api/v1/auth/register` | 200, session cookie set |
-| Web | `curl localhost:5173/` | 200 |
+| Check      | Command                                                           | Result                                   |
+| ---------- | ----------------------------------------------------------------- | ---------------------------------------- |
+| Typecheck  | `pnpm run typecheck`                                              | exit 0, all 5 projects                   |
+| Tests      | `pnpm test`                                                       | exit 0, 21 passing                       |
+| API health | `curl localhost:4000/api/v1/health`                               | 200                                      |
+| Cities     | `curl localhost:4000/api/v1/cities`                               | 200                                      |
+| Compare    | `curl 'localhost:4000/api/v1/compare?base=jakarta&target=berlin'` | 200, real rows                           |
+| Calculate  | `POST /api/v1/calculate`                                          | 200, `rules-1.0.0`, assumptions returned |
+| Register   | `POST /api/v1/auth/register`                                      | 200, session cookie set                  |
+| Web        | `curl localhost:5173/`                                            | 200                                      |
 
 ## What Is Left
 
@@ -55,6 +63,36 @@ Last updated: 2026-12-03 (session handoff)
 3. **M6 UI** — sign in / register form, saved locations and saved simulations lists.
 4. **M7** — accessibility/security pass, README + methodology page truth-up, then
    `gh repo create` and `git push -u origin master`.
+
+## Home page UI update (2026-12-03)
+
+- Hero at the top of `/`: brand name, tagline, what the product does, live counts
+  from the API, and the illustrative-sample notice (`components/home-hero.tsx`).
+- Explore default view is now a draggable **landmark arc** (`components/landmark-arc.tsx`);
+  Globe and By Region remain as options. Hover/focus a card for city, country and landmark.
+- Nothing rotates on its own: globe idle spin and drag inertia were removed; the arc only
+  moves on drag, prev/next, arrow keys, or selecting a city.
+- Landmark photos: Wikimedia Commons / en.wikipedia free page images, licence and author
+  verified via the imageinfo API on 2026-12-03, hotlinked at 330px, credited in the UI.
+  Manifest + provenance: `apps/web/src/lib/landmarks.ts`. Photos carry no cost data.
+- Biome now ignores `*.svg` (brand assets); remaining lint findings in api/db fixed.
+
+## Accounts rework (2026-12-03)
+
+Replaces the demo sign-in. Decision record: `docs/decisions/0004-account-email-flows.md`.
+
+- Profile icon: first visit goes to `/register`, later visits to `/login`, signed in to `/account`.
+- Register collects full name, nickname, email, password, home city, country (any ISO 3166
+  country) and current monthly salary with a currency. No phone number.
+- Email verification is required before sign-in; forgot/reset password by one-time link.
+- Pages: `/register`, `/login`, `/verify-email`, `/forgot-password`, `/reset-password`,
+  `/account` (profile editing, including salary, plus saved cities and scenarios).
+- Look: full purple background, the LifeCost icon repeated diagonally in dark purple,
+  see-through card and fields.
+- Try it locally: with no `SMTP_HOST` the API prints each email to its log and returns the link
+  to the browser (`devLink`). Set `SMTP_*` (see `.env.example`) to send real email.
+- Limits: accounts are in memory (lost on API restart) until PostgreSQL is available; no
+  account deletion/export yet.
 
 ## Handoff Notes / Gotchas
 

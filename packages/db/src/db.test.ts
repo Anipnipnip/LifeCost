@@ -1,7 +1,7 @@
-import { describe, it, expect, beforeAll, afterAll } from "vitest";
-import { getDb, closeDb, checkDatabase } from "./index.js";
-import * as schema from "./schema.js";
 import { eq } from "drizzle-orm";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { checkDatabase, closeDb, getDb } from "./index.js";
+import * as schema from "./schema.js";
 
 describe("Database package", () => {
   it("exports getDb", () => {
@@ -26,7 +26,9 @@ describe("Database package", () => {
     it("checkDatabase returns ok when PostgreSQL is reachable", async () => {
       const check = await checkDatabase();
       if (check.status !== "ok") {
-        console.log(`Skipping DB integration tests: ${check.detail ?? "DATABASE_URL not set or unreachable"}`);
+        console.log(
+          `Skipping DB integration tests: ${check.detail ?? "DATABASE_URL not set or unreachable"}`,
+        );
         return;
       }
       expect(check.status).toBe("ok");
@@ -55,7 +57,7 @@ describe("Database package", () => {
         })
         .returning();
       expect(inserted).toBeDefined();
-      expect(inserted!.code).toBe("TEST_CAT");
+      expect(inserted?.code).toBe("TEST_CAT");
 
       const found = await db
         .select()
@@ -63,8 +65,9 @@ describe("Database package", () => {
         .where(eq(schema.costCategories.code, "TEST_CAT"));
       expect(found.length).toBeGreaterThan(0);
 
-      await db.delete(schema.costCategories).where(eq(schema.costCategories.code, "TEST_CAT"));
+      await db
+        .delete(schema.costCategories)
+        .where(eq(schema.costCategories.code, "TEST_CAT"));
     });
   });
 });
-

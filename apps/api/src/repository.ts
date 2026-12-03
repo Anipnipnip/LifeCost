@@ -1,22 +1,21 @@
+import { getCurrency } from "./data/currencies.js";
 import {
+  type CityRecord,
+  type CostCategoryRecord,
+  type CountryRecord,
   cities,
   costCategories,
   countries,
   getCity,
   getCountry,
-  measurementDefinitions,
-  type CityRecord,
-  type CostCategoryRecord,
-  type CountryRecord,
   type MeasurementDefinitionRecord,
+  measurementDefinitions,
 } from "./data/reference.js";
 import {
   getSampleObservationsForCity,
-  sampleObservations,
-  sampleFxRates,
   type SampleObservation,
+  sampleFxRates,
 } from "./data/sample.js";
-import { getCurrency } from "./data/currencies.js";
 
 /**
  * Read model for the LifeCost API.
@@ -44,7 +43,12 @@ export interface CitySummary extends CityRecord {
 export interface CityDetail extends CitySummary {
   country: CountryRecord;
   categories: CategoryCost[];
-  totals: { monthlyMinor: number; monthlyMajor: string; annualMinor: number; annualMajor: string };
+  totals: {
+    monthlyMinor: number;
+    monthlyMajor: string;
+    annualMinor: number;
+    annualMajor: string;
+  };
   provenance: Provenance;
 }
 
@@ -63,8 +67,16 @@ export interface ComparisonRow {
   categoryName: string;
   measurementName: string;
   unit: string;
-  base: { amountMinor: number | null; amountMajor: string | null; currencyCode: string };
-  target: { amountMinor: number | null; amountMajor: string | null; currencyCode: string };
+  base: {
+    amountMinor: number | null;
+    amountMajor: string | null;
+    currencyCode: string;
+  };
+  target: {
+    amountMinor: number | null;
+    amountMajor: string | null;
+    currencyCode: string;
+  };
   /** target / base, only when both sides have a value and base > 0. */
   ratio: number | null;
   /** Percent difference of target vs base; positive means target is dearer. */
@@ -105,11 +117,11 @@ export interface Provenance {
 }
 
 export const SAMPLE_PROVENANCE: Provenance = {
-  datasetKind: "synthetic-sample",
-  sourceName: "LifeCost illustrative sample generator v1",
-  quality: "illustrative",
-  collectedAt: "2026-01-01T00:00:00.000Z",
-  note: "Illustrative sample values for product demonstration. Not real market data, not a quote, and not financial advice.",
+  datasetKind: "editorial-estimate",
+  sourceName: "LifeCost editorial estimates v2",
+  quality: "estimate",
+  collectedAt: "2026-12-03T00:00:00.000Z",
+  note: "Editorial estimates for one adult, calibrated against public references (government statistics, news, cost-of-living summaries) and FX rates dated 2026-12-03. Not observed prices, not a quote, and not financial advice.",
   isSample: true,
 };
 
@@ -128,7 +140,9 @@ function usdCents(amountMinor: number, currencyCode: string): number | null {
 
 export interface LifeCostRepository {
   listCountries(query?: string): CountrySummary[];
-  getCountryDetail(iso2: string): (CountryRecord & { cities: CitySummary[] }) | undefined;
+  getCountryDetail(
+    iso2: string,
+  ): (CountryRecord & { cities: CitySummary[] }) | undefined;
   listCities(query?: string, countryIso2?: string): CitySummary[];
   getCityDetail(slug: string): CityDetail | undefined;
   listCategories(): CostCategoryRecord[];
@@ -164,17 +178,23 @@ function citySummary(record: CityRecord): CitySummary {
     totalMonthlyMinor: total,
     totalMonthlyMajor: fromMinor(total, record.currencyCode),
     observationCount: observations.length,
-    datasetKind: "synthetic-sample",
+    datasetKind: "editorial-estimate",
   };
 }
 
-function categoryCosts(slug: string, currencyCode: string, observations: SampleObservation[]): CategoryCost[] {
+function categoryCosts(
+  _slug: string,
+  currencyCode: string,
+  observations: SampleObservation[],
+): CategoryCost[] {
   const byCategory = new Map(observations.map((o) => [o.categoryCode, o]));
   return costCategories
     .slice()
     .sort((a, b) => a.sortOrder - b.sortOrder)
     .map((category) => {
-      const measurement = measurementDefinitions.find((m) => m.categoryCode === category.code);
+      const measurement = measurementDefinitions.find(
+        (m) => m.categoryCode === category.code,
+      );
       if (!measurement) {
         throw new Error(`No measurement for category ${category.code}`);
       }
@@ -197,19 +217,21 @@ function matches(haystack: string, needle: string): boolean {
 export function createSampleRepository(): LifeCostRepository {
   return {
     listCountries(query) {
-      const filtered = query && query.trim().length > 0
-        ? countries.filter(
-            (c) =>
-              matches(c.name, query) ||
-              matches(c.iso2, query) ||
-              matches(c.iso3, query) ||
-              matches(c.region, query),
-          )
-        : countries;
+      const filtered =
+        query && query.trim().length > 0
+          ? countries.filter(
+              (c) =>
+                matches(c.name, query) ||
+                matches(c.iso2, query) ||
+                matches(c.iso3, query) ||
+                matches(c.region, query),
+            )
+          : countries;
       return filtered
         .map((c) => ({
           ...c,
-          cityCount: cities.filter((city) => city.countryIso2 === c.iso2).length,
+          cityCount: cities.filter((city) => city.countryIso2 === c.iso2)
+            .length,
         }))
         .sort((a, b) => a.name.localeCompare(b.name));
     },
@@ -227,7 +249,9 @@ export function createSampleRepository(): LifeCostRepository {
     listCities(query, countryIso2) {
       let list = cities;
       if (countryIso2) {
-        list = list.filter((city) => city.countryIso2 === countryIso2.toUpperCase());
+        list = list.filter(
+          (city) => city.countryIso2 === countryIso2.toUpperCase(),
+        );
       }
       if (query && query.trim().length > 0) {
         list = list.filter((city) => {
@@ -239,9 +263,7 @@ export function createSampleRepository(): LifeCostRepository {
           );
         });
       }
-      return list
-        .map(citySummary)
-        .sort((a, b) => a.name.localeCompare(b.name));
+      return list.map(citySummary).sort((a, b) => a.name.localeCompare(b.name));
     },
 
     getCityDetail(slug) {
@@ -255,7 +277,11 @@ export function createSampleRepository(): LifeCostRepository {
       return {
         ...summary,
         country,
-        categories: categoryCosts(record.slug, record.currencyCode, observations),
+        categories: categoryCosts(
+          record.slug,
+          record.currencyCode,
+          observations,
+        ),
         totals: {
           monthlyMinor: total,
           monthlyMajor: fromMinor(total, record.currencyCode),
@@ -292,7 +318,8 @@ export function createSampleRepository(): LifeCostRepository {
       // both sides are converted through the illustrative FX table to USD cents so
       // the ratio means something. When a rate is missing the ratio stays null
       // rather than being invented.
-      const sameCurrency = baseRecord.currencyCode === targetRecord.currencyCode;
+      const sameCurrency =
+        baseRecord.currencyCode === targetRecord.currencyCode;
 
       const rows: ComparisonRow[] = costCategories
         .slice()
@@ -314,9 +341,9 @@ export function createSampleRepository(): LifeCostRepository {
             ? usdCents(target.amountMinor, target.currencyCode)
             : null;
           const ratio =
-            bothPresent && base!.amountMinor > 0
+            base && target && base.amountMinor > 0
               ? sameCurrency
-                ? target!.amountMinor / base!.amountMinor
+                ? target.amountMinor / base.amountMinor
                 : baseCents !== null && targetCents !== null && baseCents > 0
                   ? targetCents / baseCents
                   : null
@@ -358,24 +385,18 @@ export function createSampleRepository(): LifeCostRepository {
       // them for a real sum.
       const baseUsdComparable = sameCurrency
         ? null
-        : comparable.reduce<number | null>(
-            (total, r) => {
-              if (total === null || r.base.amountMinor === null) return null;
-              const cents = usdCents(r.base.amountMinor, r.base.currencyCode);
-              return cents === null ? null : total + cents;
-            },
-            0,
-          );
+        : comparable.reduce<number | null>((total, r) => {
+            if (total === null || r.base.amountMinor === null) return null;
+            const cents = usdCents(r.base.amountMinor, r.base.currencyCode);
+            return cents === null ? null : total + cents;
+          }, 0);
       const targetUsdComparable = sameCurrency
         ? null
-        : comparable.reduce<number | null>(
-            (total, r) => {
-              if (total === null || r.target.amountMinor === null) return null;
-              const cents = usdCents(r.target.amountMinor, r.target.currencyCode);
-              return cents === null ? null : total + cents;
-            },
-            0,
-          );
+        : comparable.reduce<number | null>((total, r) => {
+            if (total === null || r.target.amountMinor === null) return null;
+            const cents = usdCents(r.target.amountMinor, r.target.currencyCode);
+            return cents === null ? null : total + cents;
+          }, 0);
       const percentDifference = sameCurrency
         ? baseComparable > 0
           ? ((targetComparable - baseComparable) / baseComparable) * 100
@@ -383,7 +404,8 @@ export function createSampleRepository(): LifeCostRepository {
         : baseUsdComparable !== null &&
             targetUsdComparable !== null &&
             baseUsdComparable > 0
-          ? ((targetUsdComparable - baseUsdComparable) / baseUsdComparable) * 100
+          ? ((targetUsdComparable - baseUsdComparable) / baseUsdComparable) *
+            100
           : null;
 
       return {

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 140 140" width="140" height="140">
+  <g id="lifecost-symbol" transform="translate(20, 20)">
+    <path d="M12 24 H30 V70 H76 V88 H12 Z" fill="#142D2A"/>
+    <path d="M44 12 H88 V56 H70 V30 H44 Z" fill="#2F7466"/>
+    <rect x="44" y="42" width="14" height="14" fill="#142D2A"/>
+  </g>
+</svg>

@@ -1,29 +1,27 @@
 @import "tailwindcss";
 
-/*
- * LifeCost design tokens (docs/design-system.md).
- * Deep green #142D2A · Secondary green #2F7466 · Warm neutral #F5F4EF · Ink #202624
- */
+/* `dark:` follows the in-app theme toggle (.dark on <html>), not the OS setting. */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* Palette: purple and white, used as soft gradients. Logo colours come later. */
 :root {
-  --surface: #f5f4ef;
-  --surface-raised: #fffefb;
-  --ink: #202624;
-  --ink-muted: #56605d;
-  --brand: #142d2a;
-  --brand-soft: #2f7466;
-  --line: color-mix(in srgb, #142d2a 12%, transparent);
+  --surface: #fbfaff;
+  --surface-raised: #ffffff;
+  --ink: #1f1a33;
+  --ink-muted: #625d7a;
+  --brand: #4c1d95;
+  --brand-soft: #7c3aed;
+  --line: color-mix(in srgb, #4c1d95 14%, transparent);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --surface: #0f1614;
-    --surface-raised: #16211e;
-    --ink: #eef2ef;
-    --ink-muted: #a3b0ab;
-    --brand: #dcece5;
-    --brand-soft: #6fb8a5;
-    --line: color-mix(in srgb, #dcece5 16%, transparent);
-  }
+.dark {
+  --surface: #130f21;
+  --surface-raised: #1b1530;
+  --ink: #f3f0fc;
+  --ink-muted: #aaa4c6;
+  --brand: #e9e1ff;
+  --brand-soft: #a78bfa;
+  --line: color-mix(in srgb, #e9e1ff 16%, transparent);
 }
 
 @theme inline {
@@ -34,37 +32,291 @@
   --color-brand: var(--brand);
   --color-brand-soft: var(--brand-soft);
   --color-line: var(--line);
-
   --font-sans:
     "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
 }
 
-html {
-  color-scheme: light dark;
-  -webkit-text-size-adjust: 100%;
-}
-
 body {
-  margin: 0;
-  background-color: var(--surface);
-  color: var(--ink);
-  font-family: var(--font-sans);
-  -webkit-font-smoothing: antialiased;
-  text-rendering: optimizeLegibility;
+  @apply bg-surface font-sans text-ink antialiased transition-colors duration-200;
 }
 
-:focus-visible {
-  outline: 2px solid var(--brand-soft);
-  outline-offset: 2px;
+html {
+  scroll-behavior: smooth;
+}
+
+/* Page-wide wash: white fading into soft purple. */
+.page-gradient {
+  background-image: linear-gradient(
+    180deg,
+    var(--surface) 0%,
+    color-mix(in srgb, var(--brand-soft) 7%, var(--surface)) 55%,
+    color-mix(in srgb, var(--brand-soft) 13%, var(--surface)) 100%
+  );
+}
+
+/* Hero: purple-to-white gradient only. No grid, no imagery. */
+.hero-backdrop {
+  background-image:
+    radial-gradient(
+      55rem 28rem at 88% -8%,
+      color-mix(in srgb, var(--brand-soft) 22%, transparent),
+      transparent 70%
+    ),
+    radial-gradient(
+      42rem 24rem at -8% 105%,
+      color-mix(in srgb, var(--brand-soft) 14%, transparent),
+      transparent 70%
+    );
+}
+
+/* Scroll reveal: fade in and lift slightly the first time an element is seen. */
+.reveal {
+  opacity: 0;
+  transform: translateY(20px);
+  transition:
+    opacity 0.7s ease-out,
+    transform 0.7s ease-out;
+  transition-delay: var(--reveal-delay, 0ms);
+}
+
+.reveal.is-visible {
+  opacity: 1;
+  transform: none;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
+  .reveal {
+    opacity: 1;
+    transform: none;
+    transition: none;
+  }
+}
+
+/* Hero slideshow: each new photo fades in while slowly zooming. */
+@keyframes showcase-in {
+  from {
+    opacity: 0;
+    transform: scale(1.08);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes showcase-caption {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes showcase-progress {
+  from {
+    width: 0;
+  }
+  to {
+    width: 100%;
+  }
+}
+
+.showcase-img {
+  animation: showcase-in 1.4s ease-out both;
+}
+
+.showcase-caption {
+  animation: showcase-caption 0.8s ease-out 0.3s both;
+}
+
+.showcase-progress {
+  animation-name: showcase-progress;
+  animation-timing-function: linear;
+  animation-fill-mode: both;
+}
+
+@keyframes pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.pop-in {
+  animation: pop-in 0.18s ease-out both;
+}
+
+.gradient-text {
+  background-image: linear-gradient(100deg, var(--brand), var(--brand-soft));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+@keyframes hero-rise {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.hero-rise {
+  animation: hero-rise 0.6s ease-out both;
+}
+
+.hero-rise-delay {
+  animation-delay: 0.12s;
+}
+
+/* City detail page: Ken Burns slow zoom on a single photo */
+@keyframes ken-burns {
+  0% {
+    transform: scale(1) translate3d(0, 0, 0);
+  }
+  50% {
+    transform: scale(1.06) translate3d(-1%, -0.5%, 0);
+  }
+  100% {
+    transform: scale(1.1) translate3d(-2%, -1%, 0);
+  }
+}
+
+/* City slideshow: crossfade between photos */
+@keyframes city-slide-in {
+  from {
+    opacity: 0;
+    transform: scale(1.04);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+@keyframes city-slide-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+.city-slide-in {
+  animation: city-slide-in 1.1s ease-out both;
+}
+.city-slide-out {
+  animation: city-slide-out 0.7s ease-in both;
+}
+
+.ken-burns {
+  animation: ken-burns 12s ease-in-out infinite alternate;
+}
+
+/* Progress bar for city detail slideshow */
+@keyframes city-progress {
+  from {
+    width: 0;
+  }
+  to {
+    width: 100%;
+  }
+}
+.city-progress {
+  animation-name: city-progress;
+  animation-timing-function: linear;
+  animation-fill-mode: both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
     scroll-behavior: auto;
   }
+  .hero-rise,
+  .pop-in,
+  .showcase-img,
+  .showcase-caption,
+  .showcase-progress,
+  .city-slide-in,
+  .city-slide-out,
+  .ken-burns,
+  .city-progress {
+    animation: none;
+  }
+}
+
+/* Sign in / register: full purple background with a see-through card. */
+.auth-bg {
+  background-color: #6d28d9;
+  background-image:
+    radial-gradient(
+      60rem 36rem at 15% 0%,
+      rgb(196 181 253 / 0.55),
+      transparent 70%
+    ),
+    radial-gradient(
+      50rem 32rem at 100% 100%,
+      rgb(46 16 101 / 0.55),
+      transparent 70%
+    ),
+    linear-gradient(135deg, #7c3aed 0%, #6d28d9 50%, #5b21b6 100%);
+}
+
+.dark .auth-bg {
+  background-color: #3b0764;
+  background-image:
+    radial-gradient(
+      60rem 36rem at 15% 0%,
+      rgb(124 58 237 / 0.45),
+      transparent 70%
+    ),
+    radial-gradient(
+      50rem 32rem at 100% 100%,
+      rgb(24 8 60 / 0.6),
+      transparent 70%
+    ),
+    linear-gradient(135deg, #4c1d95 0%, #3b0764 55%, #2e1065 100%);
+}
+
+.auth-card {
+  background: rgb(255 255 255 / 0.14);
+  border: 1px solid rgb(255 255 255 / 0.3);
+  box-shadow: 0 28px 70px -28px rgb(24 8 60 / 0.65);
+  -webkit-backdrop-filter: blur(18px);
+  backdrop-filter: blur(18px);
+}
+
+/* Fade the repeated icons out towards the edges so the card stays the focus. */
+.auth-marks {
+  -webkit-mask-image: radial-gradient(
+    ellipse 85% 75% at 50% 45%,
+    #000 30%,
+    rgb(0 0 0 / 0.35) 100%
+  );
+  mask-image: radial-gradient(
+    ellipse 85% 75% at 50% 45%,
+    #000 30%,
+    rgb(0 0 0 / 0.35) 100%
+  );
+}
+
+/* Landmark arc: quiet radial wash so photos carry the colour. */
+.arc-stage {
+  background:
+    radial-gradient(
+      ellipse 70% 60% at 50% 70%,
+      color-mix(in srgb, var(--brand-soft) 12%, transparent),
+      transparent 75%
+    ),
+    var(--surface-raised);
 }

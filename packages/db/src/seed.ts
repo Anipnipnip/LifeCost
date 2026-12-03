@@ -13,6 +13,7 @@
 
 import { closeDb, getDb } from "./index.js";
 import * as schema from "./schema.js";
+
 async function seed() {
   console.log("🌱 Starting database seed...");
   const db = getDb();

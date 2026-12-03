@@ -9,20 +9,38 @@
 
 export const API_BASE = "/api/v1";
 
+export interface ApiErrorDetail {
+  field?: string;
+  message: string;
+  code?: string;
+}
+
 export class ApiError extends Error {
   readonly code: string;
   readonly status: number;
+  /** Field-level problems from a validation error, if the server sent any. */
+  readonly details: ApiErrorDetail[];
 
-  constructor(message: string, code: string, status: number) {
+  constructor(
+    message: string,
+    code: string,
+    status: number,
+    details: ApiErrorDetail[] = [],
+  ) {
     super(message);
     this.name = "ApiError";
     this.code = code;
     this.status = status;
+    this.details = details;
   }
 }
 
 interface ErrorEnvelope {
-  error?: { code?: string; message?: string };
+  error?: {
+    code?: string;
+    message?: string;
+    details?: ApiErrorDetail[];
+  };
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
@@ -46,9 +64,11 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   if (!response.ok) {
     const envelope = payload as ErrorEnvelope | null;
     throw new ApiError(
-      envelope?.error?.message ?? `Request failed with status ${response.status}`,
+      envelope?.error?.message ??
+        `Request failed with status ${response.status}`,
       envelope?.error?.code ?? "REQUEST_FAILED",
       response.status,
+      Array.isArray(envelope?.error?.details) ? envelope.error.details : [],
     );
   }
 
@@ -87,6 +107,52 @@ export interface CitySummary {
   totalMonthlyMajor: string;
   observationCount: number;
   datasetKind: string;
+}
+
+export interface CategoryCost {
+  category: {
+    code: string;
+    name: string;
+    description: string;
+    sortOrder: number;
+  };
+  measurement: {
+    code: string;
+    categoryCode: string;
+    name: string;
+    unit: string;
+    description: string;
+  };
+  observation: {
+    collectedAt: string;
+    sourceName: string;
+    quality: string;
+    datasetKind: string;
+  } | null;
+  amountMinor: number | null;
+  amountMajor: string | null;
+  currencyCode: string;
+}
+
+export interface CityDetail extends CitySummary {
+  country: {
+    iso2: string;
+    iso3: string;
+    name: string;
+    region: string;
+    subregion: string;
+    capital: string;
+    defaultCurrencyCode: string;
+    callingCode: string;
+  };
+  categories: CategoryCost[];
+  totals: {
+    monthlyMinor: number;
+    monthlyMajor: string;
+    annualMinor: number;
+    annualMajor: string;
+  };
+  provenance: Provenance;
 }
 
 export interface ComparisonSide {
@@ -138,7 +204,12 @@ export interface CalculatorCategory {
 
 export interface CalculatorResult {
   version: string;
-  city: { slug: string; name: string; countryName: string; currencyCode: string };
+  city: {
+    slug: string;
+    name: string;
+    countryName: string;
+    currencyCode: string;
+  };
   currencyCode: string;
   inputs: { monthlyNetIncome: number; householdSize: number };
   assumptions: { code: string; text: string }[];
@@ -170,10 +241,62 @@ export interface FxTable {
   note: string;
 }
 
+export interface UserSalary {
+  amountMinor: number;
+  /** Plain decimal string, e.g. "4500.50". */
+  amountMajor: string;
+  currency: string;
+  period: "monthly";
+  updatedAt: string;
+}
+
 export interface PublicUser {
   id: string;
   email: string;
   createdAt: string;
+  fullName: string;
+  nickname: string;
+  originCity: string;
+  originCountry: string;
+  salary: UserSalary;
+  emailVerified: boolean;
+}
+
+export interface CurrencyOption {
+  code: string;
+  name: string;
+  minorUnit: number;
+  symbol: string;
+}
+
+export interface SalaryInput {
+  amount: string;
+  currency: string;
+}
+
+export interface RegisterInput {
+  fullName: string;
+  nickname: string;
+  email: string;
+  password: string;
+  originCity: string;
+  originCountry: string;
+  salary: SalaryInput;
+  language: "en" | "id";
+}
+
+export interface ProfilePatch {
+  fullName?: string;
+  nickname?: string;
+  originCity?: string;
+  originCountry?: string;
+  salary?: SalaryInput;
+}
+
+/** Answer of the email-sending routes; `devLink` only exists in local development. */
+export interface EmailRequestResult {
+  accepted: boolean;
+  devLink?: string;
 }
 
 export interface SavedLocation {
@@ -194,14 +317,16 @@ export interface SavedSimulation {
 }
 
 export interface CountrySummary {
-  id: string;
+  id?: string;
   iso2: string;
   iso3: string;
+  numericCode?: string;
   name: string;
   region: string;
   subregion: string | null;
   capital: string | null;
   defaultCurrencyCode: string | null;
+  cityCount?: number;
 }
 
 export function listCountries(): Promise<CountrySummary[]> {
@@ -209,11 +334,18 @@ export function listCountries(): Promise<CountrySummary[]> {
 }
 
 export function listCities(query?: string): Promise<CitySummary[]> {
-  const suffix = query && query.trim() ? `?q=${encodeURIComponent(query.trim())}` : "";
+  const suffix = query?.trim() ? `?q=${encodeURIComponent(query.trim())}` : "";
   return request<CitySummary[]>(`/cities${suffix}`);
 }
 
-export function compareCities(base: string, target: string): Promise<ComparisonResult> {
+export function getCityDetail(slug: string): Promise<CityDetail> {
+  return request<CityDetail>(`/cities/${encodeURIComponent(slug)}`);
+}
+
+export function compareCities(
+  base: string,
+  target: string,
+): Promise<ComparisonResult> {
   return request<ComparisonResult>(
     `/compare?base=${encodeURIComponent(base)}&target=${encodeURIComponent(target)}`,
   );
@@ -223,6 +355,7 @@ export function calculateBudget(input: {
   citySlug: string;
   monthlyNetIncome: number;
   householdSize: number;
+  categoryOverrides?: Record<string, number>;
 }): Promise<CalculatorResult> {
   return request<CalculatorResult>("/calculate", {
     method: "POST",
@@ -238,17 +371,71 @@ export function fetchFx(): Promise<FxTable> {
   return request<FxTable>("/meta/fx");
 }
 
-export function register(email: string, password: string): Promise<{ user: PublicUser }> {
-  return request<{ user: PublicUser }>("/auth/register", {
+export function listCurrencies(): Promise<CurrencyOption[]> {
+  return request<CurrencyOption[]>("/meta/currencies");
+}
+
+/** Creates the account and emails a verification link. It does not sign in. */
+export function register(input: RegisterInput): Promise<EmailRequestResult> {
+  return request<EmailRequestResult>("/auth/register", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
+export function verifyEmail(token: string): Promise<{ ok: boolean }> {
+  return request<{ ok: boolean }>("/auth/verify-email", {
+    method: "POST",
+    body: JSON.stringify({ token }),
+  });
+}
+
+export function resendVerification(
+  email: string,
+  language: "en" | "id",
+): Promise<EmailRequestResult> {
+  return request<EmailRequestResult>("/auth/resend-verification", {
+    method: "POST",
+    body: JSON.stringify({ email, language }),
+  });
+}
+
+export function login(
+  email: string,
+  password: string,
+): Promise<{ user: PublicUser }> {
+  return request<{ user: PublicUser }>("/auth/login", {
     method: "POST",
     body: JSON.stringify({ email, password }),
   });
 }
 
-export function login(email: string, password: string): Promise<{ user: PublicUser }> {
-  return request<{ user: PublicUser }>("/auth/login", {
+export function forgotPassword(
+  email: string,
+  language: "en" | "id",
+): Promise<EmailRequestResult> {
+  return request<EmailRequestResult>("/auth/forgot-password", {
     method: "POST",
-    body: JSON.stringify({ email, password }),
+    body: JSON.stringify({ email, language }),
+  });
+}
+
+export function resetPassword(
+  token: string,
+  password: string,
+): Promise<{ ok: boolean }> {
+  return request<{ ok: boolean }>("/auth/reset-password", {
+    method: "POST",
+    body: JSON.stringify({ token, password }),
+  });
+}
+
+export function updateProfile(
+  patch: ProfilePatch,
+): Promise<{ user: PublicUser }> {
+  return request<{ user: PublicUser }>("/me/profile", {
+    method: "PATCH",
+    body: JSON.stringify(patch),
   });
 }
 
@@ -264,7 +451,10 @@ export function listLocations(): Promise<SavedLocation[]> {
   return request<SavedLocation[]>("/me/locations");
 }
 
-export function addLocation(citySlug: string, label?: string): Promise<SavedLocation> {
+export function addLocation(
+  citySlug: string,
+  label?: string,
+): Promise<SavedLocation> {
   return request<SavedLocation>("/me/locations", {
     method: "POST",
     body: JSON.stringify({ citySlug, ...(label ? { label } : {}) }),

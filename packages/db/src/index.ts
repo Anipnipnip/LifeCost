@@ -47,7 +47,10 @@ export async function checkDatabase(): Promise<{
   detail?: string;
 }> {
   try {
-    const activePool = pool ?? (pool = createPool());
+    if (!pool) {
+      pool = createPool();
+    }
+    const activePool = pool;
     await activePool.query("select 1");
     return { status: "ok" };
   } catch (error) {

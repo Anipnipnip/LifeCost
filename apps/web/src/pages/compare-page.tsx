@@ -1,48 +1,60 @@
 import { useQuery } from "@tanstack/react-query";
+import { ArrowLeftRight } from "lucide-react";
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { ProvenanceBadge } from "../components/provenance-badge";
 import {
+  type ComparisonRow,
   compareCities,
   fetchFx,
   listCities,
-  type ComparisonRow,
 } from "../lib/api";
 import { formatMoney, formatPercent, formatRatio, toIdr } from "../lib/format";
+import { useI18n } from "../lib/i18n";
 
 function AmountCell({
   amountMajor,
   currencyCode,
   idrValue,
+  noDataLabel,
+  approxLabel,
 }: {
   amountMajor: string | null;
   currencyCode: string;
   idrValue: number | null;
+  noDataLabel: string;
+  approxLabel: string;
 }) {
   if (amountMajor === null) {
     return (
-      <span className="inline-flex items-center gap-1 rounded-full border border-line px-2 py-0.5 text-xs font-medium text-ink-muted">
-        No observation
+      <span className="inline-flex border border-line px-1.5 py-0.5 text-[11px] text-ink-muted">
+        {noDataLabel}
       </span>
     );
   }
   return (
     <span className="flex flex-col">
-      <span className="font-medium tabular-nums text-ink">
+      <span className="text-xs font-semibold tabular-nums text-ink sm:text-sm">
         {formatMoney(amountMajor, currencyCode)}
       </span>
       {currencyCode !== "IDR" && idrValue !== null && (
-        <span className="text-xs tabular-nums text-ink-muted">
-          ≈ {formatMoney(idrValue, "IDR")}
+        <span className="text-[11px] tabular-nums text-ink-muted">
+          {approxLabel} {formatMoney(idrValue, "IDR")}
         </span>
       )}
     </span>
   );
 }
 
-function DifferenceChip({ row }: { row: ComparisonRow }) {
+function DifferenceChip({
+  row,
+  notComparableLabel,
+}: {
+  row: ComparisonRow;
+  notComparableLabel: string;
+}) {
   if (row.missing || row.percentDifference === null) {
-    return <span className="text-xs text-ink-muted">Not comparable</span>;
+    return <span className="text-xs text-ink-muted">{notComparableLabel}</span>;
   }
   const dearer = row.percentDifference > 0;
   const flat = Math.abs(row.percentDifference) < 0.05;
@@ -50,10 +62,10 @@ function DifferenceChip({ row }: { row: ComparisonRow }) {
     <span
       className={
         flat
-          ? "inline-flex rounded-full border border-line px-2 py-0.5 text-xs font-medium text-ink-muted"
+          ? "inline-flex border border-line px-2 py-0.5 text-xs font-medium text-ink-muted"
           : dearer
-            ? "inline-flex rounded-full border border-amber-600/30 bg-amber-500/10 px-2 py-0.5 text-xs font-semibold text-amber-800 dark:text-amber-300"
-            : "inline-flex rounded-full border border-brand-soft/30 bg-brand-soft/10 px-2 py-0.5 text-xs font-semibold text-brand-soft"
+            ? "inline-flex border border-amber-600/35 bg-amber-500/10 px-2 py-0.5 text-xs font-semibold text-amber-800 dark:text-amber-300"
+            : "inline-flex border border-brand-soft/35 bg-brand-soft/10 px-2 py-0.5 text-xs font-semibold text-brand-soft"
       }
     >
       {formatPercent(row.percentDifference)}
@@ -61,15 +73,17 @@ function DifferenceChip({ row }: { row: ComparisonRow }) {
   );
 }
 
-function Bar({ ratio }: { ratio: number | null }) {
+function RatioBar({ ratio }: { ratio: number | null }) {
   if (ratio === null) {
-    return <div className="h-1.5 w-full rounded-full bg-line" aria-hidden="true" />;
+    return <div className="h-1.5 w-full bg-line" aria-hidden="true" />;
   }
   const width = Math.min(100, Math.max(4, (ratio / (1 + ratio)) * 100));
   return (
-    <div className="h-1.5 w-full overflow-hidden rounded-full bg-line" aria-hidden="true">
+    <div className="h-1.5 w-full overflow-hidden bg-line" aria-hidden="true">
       <div
-        className={ratio >= 1 ? "h-full rounded-full bg-amber-500/70" : "h-full rounded-full bg-brand-soft/70"}
+        className={
+          ratio >= 1 ? "h-full bg-amber-600/75" : "h-full bg-brand-soft"
+        }
         style={{ width: `${width}%` }}
       />
     </div>
@@ -77,18 +91,54 @@ function Bar({ ratio }: { ratio: number | null }) {
 }
 
 export function ComparePage() {
-  const cities = useQuery({ queryKey: ["cities"], queryFn: () => listCities() });
+  const { t } = useI18n();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const cities = useQuery({
+    queryKey: ["cities"],
+    queryFn: () => listCities(),
+  });
   const fx = useQuery({ queryKey: ["fx"], queryFn: fetchFx });
-  const [base, setBase] = useState("");
-  const [target, setTarget] = useState("");
+
+  const [base, setBase] = useState(searchParams.get("base") ?? "");
+  const [target, setTarget] = useState(searchParams.get("target") ?? "");
 
   useEffect(() => {
-    if (base || !cities.data || cities.data.length === 0) return;
-    const first = cities.data[0];
-    const second = cities.data.find((city) => city.slug !== first?.slug);
-    if (first) setBase(first.slug);
-    if (second) setTarget(second.slug);
-  }, [cities.data, base]);
+    if (!cities.data || cities.data.length === 0) return;
+    const validSlugs = new Set(cities.data.map((c) => c.slug));
+    const paramBase = searchParams.get("base");
+    const paramTarget = searchParams.get("target");
+
+    const nextBase =
+      paramBase && validSlugs.has(paramBase)
+        ? paramBase
+        : base && validSlugs.has(base)
+          ? base
+          : (cities.data.find((c) => c.slug === "jakarta")?.slug ??
+            cities.data[0]?.slug ??
+            "");
+
+    const nextTarget =
+      paramTarget && validSlugs.has(paramTarget) && paramTarget !== nextBase
+        ? paramTarget
+        : target && validSlugs.has(target) && target !== nextBase
+          ? target
+          : (cities.data.find((c) => c.slug === "berlin" && c.slug !== nextBase)
+              ?.slug ??
+            cities.data.find((c) => c.slug !== nextBase)?.slug ??
+            "");
+
+    if (nextBase !== base) setBase(nextBase);
+    if (nextTarget !== target) setTarget(nextTarget);
+  }, [cities.data, searchParams, base, target]);
+
+  const updateSelection = (nextBase: string, nextTarget: string) => {
+    setBase(nextBase);
+    setTarget(nextTarget);
+    const nextParams = new URLSearchParams();
+    if (nextBase) nextParams.set("base", nextBase);
+    if (nextTarget) nextParams.set("target", nextTarget);
+    setSearchParams(nextParams, { replace: true });
+  };
 
   const comparison = useQuery({
     queryKey: ["compare", base, target],
@@ -98,8 +148,6 @@ export function ComparePage() {
 
   const rates = fx.data?.rates;
   const result = comparison.data;
-  const sameCurrency = result ? result.base.currencyCode === result.target.currencyCode : false;
-
   const baseIdr = result
     ? toIdr(result.base.totalMonthlyMajor, result.base.currencyCode, rates)
     : null;
@@ -107,51 +155,45 @@ export function ComparePage() {
     ? toIdr(result.target.totalMonthlyMajor, result.target.currencyCode, rates)
     : null;
   const ratio =
-    baseIdr !== null && targetIdr !== null && baseIdr > 0 ? targetIdr / baseIdr : null;
-
-  function swap() {
-    setBase(target);
-    setTarget(base);
-  }
+    baseIdr !== null && targetIdr !== null && baseIdr > 0
+      ? targetIdr / baseIdr
+      : null;
 
   return (
-    <section className="mx-auto w-full max-w-6xl px-4 py-12 sm:px-6 sm:py-16">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-brand-soft">
-            Comparison
-          </p>
-          <h1 className="mt-3 text-3xl font-semibold tracking-tight text-brand sm:text-4xl">
-            Compare two destinations
+    <section className="mx-auto w-full max-w-7xl px-3 py-5 sm:px-6 sm:py-8">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line pb-4">
+        <div className="flex flex-wrap items-center gap-3">
+          <h1 className="text-xl font-semibold tracking-tight text-brand sm:text-2xl">
+            {t.compare.title}
           </h1>
-          <p className="mt-3 max-w-2xl text-sm leading-relaxed text-ink-muted">
-            The same basket, category by category. Every row shows the unit being
-            measured and keeps missing observations visible instead of counting
-            them as zero.
-          </p>
+          <ProvenanceBadge provenance={result?.provenance ?? null} />
         </div>
         <Link
-          to="/calculator"
-          className="rounded-lg border border-brand-soft/40 px-4 py-2 text-sm font-semibold text-brand-soft transition-colors hover:bg-brand-soft/10"
+          to={
+            target
+              ? `/calculator?city=${encodeURIComponent(target)}`
+              : "/calculator"
+          }
+          className="border border-brand-soft/45 bg-surface-raised px-3 py-1.5 text-xs font-semibold text-brand-soft hover:bg-brand-soft/10"
         >
-          Try the calculator →
+          {t.compare.tryCalculator}
         </Link>
       </div>
 
-      <div className="mt-6">
-        <ProvenanceBadge provenance={result?.provenance ?? null} />
-      </div>
-
-      <div className="mt-6 grid gap-3 rounded-xl border border-line bg-surface-raised p-4 sm:grid-cols-[1fr_auto_1fr] sm:items-end">
+      {/* Group 1: City Selectors */}
+      <div className="mt-4 grid gap-2 border border-line bg-surface-raised p-3 sm:grid-cols-[1fr_auto_1fr] sm:items-end sm:p-4">
         <div>
-          <label htmlFor="base-city" className="text-xs font-semibold uppercase tracking-[0.14em] text-ink-muted">
-            Base city
+          <label
+            htmlFor="base-city"
+            className="text-[10px] font-semibold uppercase text-ink-muted"
+          >
+            {t.compare.baseCity}
           </label>
           <select
             id="base-city"
             value={base}
-            onChange={(event) => setBase(event.target.value)}
-            className="mt-2 w-full rounded-lg border border-line bg-surface px-3 py-2.5 text-sm text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-soft/50"
+            onChange={(event) => updateSelection(event.target.value, target)}
+            className="mt-1 w-full border border-line bg-surface px-2.5 py-2 text-sm text-ink focus:border-brand-soft focus:outline-none"
           >
             {cities.data?.map((city) => (
               <option key={city.slug} value={city.slug}>
@@ -163,22 +205,26 @@ export function ComparePage() {
 
         <button
           type="button"
-          onClick={swap}
-          aria-label="Swap base and target cities"
-          className="mx-auto rounded-lg border border-line px-3 py-2 text-sm font-semibold text-ink-muted transition-colors hover:border-brand-soft/40 hover:text-brand-soft"
+          onClick={() => updateSelection(target, base)}
+          aria-label={t.compare.swapLabel}
+          className="inline-flex items-center justify-center gap-1.5 border border-line bg-surface px-3 py-2 text-xs font-semibold text-ink-muted hover:border-brand-soft hover:text-brand cursor-pointer"
         >
-          ⇄ Swap
+          <ArrowLeftRight className="size-3.5" />
+          {t.compare.swapCities}
         </button>
 
         <div>
-          <label htmlFor="target-city" className="text-xs font-semibold uppercase tracking-[0.14em] text-ink-muted">
-            Target city
+          <label
+            htmlFor="target-city"
+            className="text-[10px] font-semibold uppercase text-ink-muted"
+          >
+            {t.compare.targetCity}
           </label>
           <select
             id="target-city"
             value={target}
-            onChange={(event) => setTarget(event.target.value)}
-            className="mt-2 w-full rounded-lg border border-line bg-surface px-3 py-2.5 text-sm text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-soft/50"
+            onChange={(event) => updateSelection(base, event.target.value)}
+            className="mt-1 w-full border border-line bg-surface px-2.5 py-2 text-sm text-ink focus:border-brand-soft focus:outline-none"
           >
             {cities.data?.map((city) => (
               <option key={city.slug} value={city.slug}>
@@ -190,152 +236,228 @@ export function ComparePage() {
       </div>
 
       {cities.isPending && (
-        <p role="status" className="mt-6 text-sm text-ink-muted">
-          Loading cities…
+        <p role="status" className="mt-4 text-xs text-ink-muted">
+          {t.compare.loadingCities}
         </p>
       )}
-
       {cities.isError && (
-        <div role="alert" className="mt-6 rounded-lg border border-amber-600/30 bg-amber-500/10 px-4 py-3 text-sm text-amber-800 dark:text-amber-300">
-          Could not load cities. Is the API running on port 4000?
+        <div
+          role="alert"
+          className="mt-4 border-l-2 border-amber-600 bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-300"
+        >
+          {t.compare.apiError}
         </div>
       )}
-
       {base && target && base === target && (
-        <p role="status" className="mt-6 rounded-lg border border-line bg-surface-raised px-4 py-3 text-sm text-ink-muted">
-          Pick two different cities to see a comparison.
+        <p
+          role="status"
+          className="mt-4 border border-line bg-surface-raised px-3 py-2 text-xs text-ink-muted"
+        >
+          {t.compare.pickDifferent}
         </p>
       )}
-
       {comparison.isPending && base && target && base !== target && (
-        <p role="status" className="mt-6 text-sm text-ink-muted">
-          Comparing {base} and {target}…
+        <p role="status" className="mt-4 text-xs text-ink-muted">
+          {t.compare.comparing}
         </p>
-      )}
-
-      {comparison.isError && (
-        <div role="alert" className="mt-6 rounded-lg border border-amber-600/30 bg-amber-500/10 px-4 py-3 text-sm text-amber-800 dark:text-amber-300">
-          {comparison.error instanceof Error ? comparison.error.message : "Comparison failed."}
-        </div>
       )}
 
       {result && (
         <>
-          <div className="mt-8 grid gap-4 sm:grid-cols-3">
-            <article className="rounded-xl border border-line bg-surface-raised p-5">
-              <p className="text-xs font-semibold uppercase tracking-[0.14em] text-ink-muted">
-                {result.base.name} · monthly basket
+          {/* Group 2: Summary Ratio Cards */}
+          <div className="mt-4 grid grid-cols-1 border border-line bg-surface-raised sm:grid-cols-3">
+            <article className="border-b border-line p-4 sm:border-b-0 sm:border-r">
+              <p className="text-[10px] font-semibold uppercase tracking-wider text-ink-muted">
+                {result.base.name} · {t.compare.monthlyLabel}
               </p>
-              <p className="mt-2 text-2xl font-semibold tabular-nums text-brand">
-                {formatMoney(result.base.totalMonthlyMajor, result.base.currencyCode)}
+              <p className="mt-1 text-xl font-semibold tabular-nums text-brand">
+                {formatMoney(
+                  result.base.totalMonthlyMajor,
+                  result.base.currencyCode,
+                )}
               </p>
               {result.base.currencyCode !== "IDR" && baseIdr !== null && (
-                <p className="mt-1 text-xs tabular-nums text-ink-muted">
-                  ≈ {formatMoney(baseIdr, "IDR")}
+                <p className="text-xs tabular-nums text-ink-muted">
+                  {t.common.approxIdr} {formatMoney(baseIdr, "IDR")}
                 </p>
               )}
-              <p className="mt-3 text-xs text-ink-muted">
-                {result.base.observationCount} of {result.rows.length} categories observed
+            </article>
+
+            <article className="border-b border-line bg-brand-soft/6 p-4 sm:border-b-0 sm:border-r">
+              <p className="text-[10px] font-semibold uppercase tracking-wider text-brand-soft">
+                {t.compare.ratioLabel} (
+                {result.totals.comparisonBasis === "same-currency"
+                  ? t.compare.sameCurrency
+                  : t.compare.usdNormalized}
+                )
+              </p>
+              <div className="mt-1 flex items-baseline gap-2">
+                <span className="text-xl font-semibold tabular-nums text-brand">
+                  {ratio !== null ? formatRatio(ratio) : "—"}
+                </span>
+                {result.totals.percentDifference !== null && (
+                  <span className="text-xs text-ink-muted">
+                    ({formatPercent(result.totals.percentDifference)})
+                  </span>
+                )}
+              </div>
+              <p className="mt-1 text-[11px] text-ink-muted">
+                {result.totals.comparableCategories} {t.compare.comparableLabel}{" "}
+                · {result.totals.missingCategories} {t.compare.missingLabel}
               </p>
             </article>
 
-            <article className="rounded-xl border border-brand-soft/40 bg-brand-soft/5 p-5">
-              <p className="text-xs font-semibold uppercase tracking-[0.14em] text-brand-soft">
-                Target vs base ({result.totals.comparisonBasis === "same-currency" ? "same currency" : "USD normalised"})
+            <article className="p-4">
+              <p className="text-[10px] font-semibold uppercase tracking-wider text-ink-muted">
+                {result.target.name} · {t.compare.monthlyLabel}
               </p>
-              <p className="mt-2 text-2xl font-semibold tabular-nums text-brand">
-                {ratio !== null ? formatRatio(ratio) : "—"}
-              </p>
-              <p className="mt-1 text-xs text-ink-muted">
-                {result.totals.percentDifference !== null
-                  ? `${formatPercent(result.totals.percentDifference)} difference across ${result.totals.comparableCategories} comparable categories`
-                  : "Currencies differ and no FX rate is available for totals"}
-              </p>
-              <p className="mt-3 text-xs text-ink-muted">
-                {result.totals.comparableCategories} comparable ·{" "}
-                {result.totals.missingCategories} missing
-              </p>
-            </article>
-
-            <article className="rounded-xl border border-line bg-surface-raised p-5">
-              <p className="text-xs font-semibold uppercase tracking-[0.14em] text-ink-muted">
-                {result.target.name} · monthly basket
-              </p>
-              <p className="mt-2 text-2xl font-semibold tabular-nums text-brand">
-                {formatMoney(result.target.totalMonthlyMajor, result.target.currencyCode)}
+              <p className="mt-1 text-xl font-semibold tabular-nums text-brand">
+                {formatMoney(
+                  result.target.totalMonthlyMajor,
+                  result.target.currencyCode,
+                )}
               </p>
               {result.target.currencyCode !== "IDR" && targetIdr !== null && (
-                <p className="mt-1 text-xs tabular-nums text-ink-muted">
-                  ≈ {formatMoney(targetIdr, "IDR")}
+                <p className="text-xs tabular-nums text-ink-muted">
+                  {t.common.approxIdr} {formatMoney(targetIdr, "IDR")}
                 </p>
               )}
-              <p className="mt-3 text-xs text-ink-muted">
-                {result.target.observationCount} of {result.rows.length} categories observed
-              </p>
             </article>
           </div>
 
-          <div className="mt-8 overflow-hidden rounded-xl border border-line bg-surface-raised">
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[720px] border-collapse text-sm">
-                <caption className="sr-only">
-                  Category-by-category comparison between {result.base.name} and{" "}
-                  {result.target.name}
-                </caption>
-                <thead>
-                  <tr className="border-b border-line text-left text-xs uppercase tracking-[0.12em] text-ink-muted">
-                    <th scope="col" className="px-4 py-3 font-semibold">Category</th>
-                    <th scope="col" className="px-4 py-3 font-semibold">
-                      {result.base.name} ({result.base.currencyCode})
-                    </th>
-                    <th scope="col" className="px-4 py-3 font-semibold">
-                      {result.target.name} ({result.target.currencyCode})
-                    </th>
-                    <th scope="col" className="px-4 py-3 font-semibold">Difference ({result.rows[0]?.comparisonBasis === "same-currency" ? "direct" : "USD normalized"})</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {result.rows.map((row) => (
-                    <tr key={row.categoryCode} className="border-b border-line/70 last:border-0">
-                      <th scope="row" className="px-4 py-3 text-left align-top font-medium text-ink">
-                        <span className="block">{row.categoryName}</span>
-                        <span className="mt-0.5 block text-xs font-normal text-ink-muted">
-                          {row.measurementName} · per {row.unit.toLowerCase()}
-                        </span>
-                      </th>
-                      <td className="px-4 py-3 align-top">
-                        <AmountCell
-                          amountMajor={row.base.amountMajor}
-                          currencyCode={row.base.currencyCode}
-                          idrValue={toIdr(row.base.amountMajor, row.base.currencyCode, rates)}
-                        />
-                      </td>
-                      <td className="px-4 py-3 align-top">
-                        <AmountCell
-                          amountMajor={row.target.amountMajor}
-                          currencyCode={row.target.currencyCode}
-                          idrValue={toIdr(row.target.amountMajor, row.target.currencyCode, rates)}
-                        />
-                      </td>
-                      <td className="px-4 py-3 align-top">
-                        <div className="flex flex-col gap-2">
-                          <DifferenceChip row={row} />
-                          <Bar ratio={row.ratio} />
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+          {/* Group 3A: Smartphone Stacked Comparison Rows (< md) */}
+          <div className="mt-4 space-y-2 md:hidden">
+            {result.rows.map((row) => (
+              <article
+                key={row.categoryCode}
+                className="border border-line bg-surface-raised p-3"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="text-sm font-semibold text-ink">
+                    {t.categories[row.categoryCode] ?? row.categoryName}
+                  </h2>
+                  <DifferenceChip
+                    row={row}
+                    notComparableLabel={t.common.notComparable}
+                  />
+                </div>
+                <div className="mt-2 grid grid-cols-2 gap-3 border-t border-line/60 pt-2">
+                  <div>
+                    <span className="block text-[10px] uppercase text-ink-muted">
+                      {result.base.name}
+                    </span>
+                    <AmountCell
+                      amountMajor={row.base.amountMajor}
+                      currencyCode={row.base.currencyCode}
+                      idrValue={toIdr(
+                        row.base.amountMajor,
+                        row.base.currencyCode,
+                        rates,
+                      )}
+                      noDataLabel={t.common.noData}
+                      approxLabel={t.common.approxIdr}
+                    />
+                  </div>
+                  <div>
+                    <span className="block text-[10px] uppercase text-ink-muted">
+                      {result.target.name}
+                    </span>
+                    <AmountCell
+                      amountMajor={row.target.amountMajor}
+                      currencyCode={row.target.currencyCode}
+                      idrValue={toIdr(
+                        row.target.amountMajor,
+                        row.target.currencyCode,
+                        rates,
+                      )}
+                      noDataLabel={t.common.noData}
+                      approxLabel={t.common.approxIdr}
+                    />
+                  </div>
+                </div>
+                <div className="mt-2">
+                  <RatioBar ratio={row.ratio} />
+                </div>
+              </article>
+            ))}
           </div>
 
-          <p className="mt-4 max-w-3xl text-xs leading-relaxed text-ink-muted">
-            IDR values are a supplementary conversion using the illustrative FX
-            table, not a quote. Totals only add up categories where both cities
-            have an observation, so a city with gaps never looks cheaper by
-            accident. {result.provenance.note}
-          </p>
+          {/* Group 3B: Desktop Comparison Table (md+) */}
+          <div className="mt-4 hidden overflow-hidden border border-line bg-surface-raised md:block">
+            <table className="w-full border-collapse text-sm">
+              <caption className="sr-only">
+                {result.base.name} vs {result.target.name}
+              </caption>
+              <thead>
+                <tr className="border-b border-line bg-surface/60 text-left text-[11px] uppercase text-ink-muted">
+                  <th scope="col" className="px-4 py-3 font-semibold">
+                    {t.compare.colCategory}
+                  </th>
+                  <th scope="col" className="px-4 py-3 font-semibold">
+                    {result.base.name} ({result.base.currencyCode})
+                  </th>
+                  <th scope="col" className="px-4 py-3 font-semibold">
+                    {result.target.name} ({result.target.currencyCode})
+                  </th>
+                  <th scope="col" className="px-4 py-3 font-semibold">
+                    {t.compare.colDifference}
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {result.rows.map((row) => (
+                  <tr
+                    key={row.categoryCode}
+                    className="border-b border-line/70 last:border-0"
+                  >
+                    <th
+                      scope="row"
+                      className="px-4 py-3 text-left align-top font-medium text-ink"
+                    >
+                      {t.categories[row.categoryCode] ?? row.categoryName}
+                    </th>
+                    <td className="px-4 py-3 align-top">
+                      <AmountCell
+                        amountMajor={row.base.amountMajor}
+                        currencyCode={row.base.currencyCode}
+                        idrValue={toIdr(
+                          row.base.amountMajor,
+                          row.base.currencyCode,
+                          rates,
+                        )}
+                        noDataLabel={t.common.noData}
+                        approxLabel={t.common.approxIdr}
+                      />
+                    </td>
+                    <td className="px-4 py-3 align-top">
+                      <AmountCell
+                        amountMajor={row.target.amountMajor}
+                        currencyCode={row.target.currencyCode}
+                        idrValue={toIdr(
+                          row.target.amountMajor,
+                          row.target.currencyCode,
+                          rates,
+                        )}
+                        noDataLabel={t.common.noData}
+                        approxLabel={t.common.approxIdr}
+                      />
+                    </td>
+                    <td className="px-4 py-3 align-top">
+                      <div className="flex flex-col gap-1.5">
+                        <DifferenceChip
+                          row={row}
+                          notComparableLabel={t.common.notComparable}
+                        />
+                        <RatioBar ratio={row.ratio} />
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+
+          <p className="mt-3 text-xs text-ink-muted">{t.compare.footnote}</p>
         </>
       )}
     </section>
