@@ -1,0 +1,9 @@
+{
+  "extends": "@lifecost/config/tsconfig.node.json",
+  "compilerOptions": {
+    "types": ["node"],
+    "rootDir": "./src",
+    "outDir": "./dist"
+  },
+  "include": ["src"]
+}
